@@ -10,7 +10,7 @@
 
   // Guns point down -Z with the grip near the origin.
   F.gun = (id) => {
-    const w = SD.WEAPONS[id], g = new THREE.Group(), L = w.len || .3, m = mats;
+    const w = SD.WEAPONS[id], g = new THREE.Group(), L = w?.len || .3, m = mats;
     if (id === 'relay') { part(g, m.dark, 0, 0, -.1, .3, .2, .3); part(g, m.amber, 0, .12, -.1, .16, .06, .16); return g; }
     if (w.cls === 'melee') { part(g, m.grip, 0, 0, 0, .035, .05, .14); part(g, m.amber, 0, 0, -.08, .05, .08, .02); part(g, m.steel, 0, .01, -.23, .012, .05, .28); g.muzzle = .3; return g; }
     if (w.cls === 'pistol') {

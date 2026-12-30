@@ -28,7 +28,8 @@
       if (pulse) for (const b of G.actors) if (b.alive && Math.hypot(b.pos.x - pos.x, b.pos.z - pos.z) < r && Math.abs(b.pos.y - pos.y) < 1.4) each.hit(b);
     } });
   }
-  function blind(b, time) { if (time <= .25 || !b.alive) return; b.blindFrom = G.now; b.blindUntil = Math.max(b.blindUntil, G.now + time); b.brain?.blinded(); }
+  // On a joined player's machine these effects are visual only; the host decides who is hit.
+  function blind(b, time) { if (G.client || time <= .25 || !b.alive) return; b.blindFrom = G.now; b.blindUntil = Math.max(b.blindUntil, G.now + time); b.brain?.blinded(); }
   function flash(p, owner) {
     F.burst(p, 0xffffff, 1.2); SD.audio.play('flash', p); let hits = 0;
     for (const b of G.actors) {
@@ -43,7 +44,7 @@
     for (const b of G.actors) if (b.alive && (b.team !== owner.team || b === owner)) { const c = b.pos.clone().add(v3(0, .9, 0)), d = c.distanceTo(p); if (d < r && M.sees(p.clone().add(v3(0, .15, 0)), c, true)) b.damage(dmg * (1 - d / r * .7), owner, how); }
     for (const w of [...Ab.walls]) if (w.mesh.position.distanceTo(p) < r + 1) G.hurtWall(w, 250);
   }
-  const reveal = (b, t) => { b.revealedUntil = Math.max(b.revealedUntil, G.now + t); };
+  const reveal = (b, t) => { if (!G.client) b.revealedUntil = Math.max(b.revealedUntil, G.now + t); };
 
   const cast = {
     smokeThrow: (a) => toss(a, 0xd9b98f, 16, 1.3, .35, (p) => Ab.addSmoke(p, 3.1, 6, 0xc9a983)),
@@ -74,13 +75,14 @@
     wall(a) {
       const alongX = Math.abs(Math.cos(a.yaw)) > .707, p = a.pos.clone().add(v3(-Math.sin(a.yaw) * 2.4, 0, -Math.cos(a.yaw) * 2.4)), w = alongX ? 4.4 : .4, d = alongX ? .4 : 4.4;
       if (!M.walkable(p.x, p.z)) return false; const y = M.ground(p.x, p.z, .1, a.pos.y + .5), b = { min: [p.x - w / 2, y, p.z - d / 2], max: [p.x + w / 2, y + 2.3, p.z + d / 2], hp: 600 };
-      if (G.actors.some((o) => o.alive && o.pos.x > b.min[0] - .4 && o.pos.x < b.max[0] + .4 && o.pos.z > b.min[2] - .4 && o.pos.z < b.max[2] + .4)) return false;
+      b.id = Ab.cid;
+      if (!Ab.replaying && G.actors.some((o) => o.alive && o.pos.x > b.min[0] - .4 && o.pos.x < b.max[0] + .4 && o.pos.z > b.min[2] - .4 && o.pos.z < b.max[2] + .4)) return false;
       b.mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 2.3, d), F.std(0x7d9488, .5, .4, { transparent: true })); b.mesh.position.set(p.x, y + 1.15, p.z); b.mesh.castShadow = true; G.scene.add(b.mesh);
       b.until = G.now + 30; M.dynamic.push(b); Ab.walls.push(b); SD.audio.play('armed', p);
     },
     trap(a) {
       const e = a.eye(), d = a.aim(), h = M.ray(e, d, 5); if (!h) return false; const pos = e.addScaledVector(d, h.t - .06), mesh = ball(0x5fb4e8); mesh.position.copy(pos); if (a.team === 1) mesh.scale.setScalar(.6); G.scene.add(mesh);
-      Ab.traps.push({ mesh, pos, a, armed: G.now + 1 }); SD.audio.play('equip', pos);
+      Ab.traps.push({ id: Ab.cid, mesh, pos, a, armed: G.now + 1 }); SD.audio.play('equip', pos);
     },
     overclock(a) { a.overUntil = G.now + 10; },
     bulwark(a) { for (const b of G.actors) if (b.alive && b.team === a.team) { b.hp = 100; b.shield = Math.max(b.shield, 50); F.ring(b.pos, 0x6fc3a0, 2, .8); } },
@@ -88,13 +90,24 @@
     survey(a) { for (const b of G.actors) if (b.team !== a.team) reveal(b, 8); },
   };
 
-  Ab.use = (a, key) => {
+  let count = 0; Ab.cid = '';
+  // Repeat a cast that already happened on another machine.
+  Ab.replay = (a, key, pose, cid) => {
+    const def = SD.AGENTS[a.agent].abilities[key]; if (!def) return; const keep = [a.pos.clone(), a.vel.clone(), a.yaw, a.pitch];
+    pose(a); Ab.cid = cid; Ab.replaying = true; try { cast[def.type](a); } finally { Ab.replaying = false; a.pos.copy(keep[0]); a.vel.copy(keep[1]); a.yaw = keep[2]; a.pitch = keep[3]; }
+    if (key === 'X') { SD.audio.play('ult', a === G.viewed ? null : a.pos); G.ui.banner(def.name.toUpperCase(), `${a.name} · ${SD.AGENTS[a.agent].name}`, a.team ? 'bad' : 'good', 1.8); }
+  };
+  Ab.sprung = (id, b) => { const i = Ab.traps.findIndex((t) => t.id === id); if (i < 0) return; const t = Ab.traps[i]; G.scene.remove(t.mesh); Ab.traps.splice(i, 1); if (b) { F.ring(b.pos, 0x5fb4e8, 3, .6); SD.audio.play('ping', b.pos); if (t.a.isPlayer) G.ui.note(`TRIP BELL · ${M.callout(b.pos)}`); } };
+
+  Ab.use = (a, key, cid) => {
     const def = SD.AGENTS[a.agent].abilities[key];
     if (!a.alive || G.phase === 'over' || a.work || G.now < a.dashUntil) return false;
     if (G.phase === 'buy' && !['trap', 'wall', 'slow'].includes(def.type)) { if (a.isPlayer) G.ui.note('LOCKED UNTIL ROUND START'); return false; }
     if (key === 'X' ? a.ult < def.points : !a.charges[key]) { if (a.isPlayer) SD.audio.play('deny'); return false; }
+    Ab.cid = cid || `${a.id}:${count++}:${Math.random().toString(36).slice(2, 6)}`; const id = Ab.cid;
     if (cast[def.type](a) === false) { if (a.isPlayer) { SD.audio.play('deny'); G.ui.note('CANNOT USE HERE'); } return false; }
     if (key === 'X') { a.ult = 0; SD.audio.play('ult', a === G.viewed ? null : a.pos); G.ui.banner(def.name.toUpperCase(), `${a.name} · ${SD.AGENTS[a.agent].name}`, a.team ? 'bad' : 'good', 1.8); } else a.charges[key]--;
+    SD.net.cast(a, key, id);
     return true;
   };
 
@@ -106,11 +119,12 @@
       if (stop) { G.scene.remove(s.mesh); Ab.shots.splice(i, 1); s.done(s.pos); }
     }
     for (let i = Ab.zones.length - 1; i >= 0; i--) { const z = Ab.zones[i]; z.left -= dt; z.tick(dt); if (z.left <= 0) { z.end?.(); G.scene.remove(z.mesh); Ab.zones.splice(i, 1); } }
+    if (G.client) return; // the host says when walls fall and traps trigger
     for (const w of [...Ab.walls]) if (G.now > w.until) G.hurtWall(w, 9999);
     for (let i = Ab.traps.length - 1; i >= 0; i--) {
       const t = Ab.traps[i]; if (G.now < t.armed || G.phase === 'buy') continue;
       const b = G.actors.find((b) => b.alive && b.team !== t.a.team && b.pos.distanceTo(t.pos) < 3.6 && M.sees(t.pos, b.eye(), true));
-      if (b) { G.scene.remove(t.mesh); Ab.traps.splice(i, 1); F.ring(b.pos, 0x5fb4e8, 3, .6); SD.audio.play('ping', b.pos); b.damage(20, t.a, 'Trip Bell'); b.slowUntil = G.now + 1.8; reveal(b, 3); if (t.a.isPlayer) G.ui.note(`TRIP BELL · ${M.callout(b.pos)}`); }
+      if (b) { Ab.sprung(t.id, b); SD.net.all({ t: 'trap', c: t.id, a: b.id }); b.damage(20, t.a, 'Trip Bell'); b.slowUntil = G.now + 1.8; reveal(b, 3); }
     }
   };
 })();

@@ -4,7 +4,7 @@
 
   class Brain {
     constructor(a) { this.a = a; a.brain = this; this.reset(); }
-    get skill() { return SD.DIFFICULTY[this.a.team === 0 ? SD.ALLY_SKILL : this.a.game.options.difficulty]; }
+    get skill() { return SD.DIFFICULTY[this.a.team === 0 && !this.a.game.actors.some((o) => o.human && o.team === 1) ? SD.ALLY_SKILL : this.a.game.options.difficulty]; }
     reset() { Object.assign(this, { path: [], goal: null, target: null, seen: null, heard: null, nextLook: Math.random() * .15, err: v3(), burst: 0, pause: 0, strafe: 0, strafeEnd: 0, stuck: 0, last: v3(), utilAt: 0, arrive: 0, goLow: false, hold: null, role: null }); }
 
     look(now) {
@@ -41,8 +41,8 @@
       if (relay.state === 'planted') {
         const at = relay.pos;
         if (!attack) {
-          const cutter = g.actors.filter((o) => o.alive && o.team === a.team && !o.isPlayer).sort((x, y) => x.pos.distanceTo(at) - y.pos.distanceTo(at))[0];
-          const player = g.player.alive && g.player.team === a.team && g.player.work;
+          const cutter = g.actors.filter((o) => o.alive && o.team === a.team && !o.human).sort((x, y) => x.pos.distanceTo(at) - y.pos.distanceTo(at))[0];
+          const player = g.actors.some((o) => o.human && o.alive && o.team === a.team && o.work);
           if (cutter === a && !player) { if (this.go(at, 1.1)) { this.wantWork = !this.target; return at; } return null; }
           const n = g.actors.filter((o) => o.team === a.team).indexOf(a), ang = n * 1.9; const p = { x: at.x + Math.cos(ang) * 4, z: at.z + Math.sin(ang) * 4 };
           if (!M.walkable(p.x, p.z)) { p.x = at.x; p.z = at.z; } this.go(p, 1.2); return this.facing(at, n);
@@ -53,8 +53,8 @@
       }
       if (attack) {
         const s = M.sites[plan.site], i = g.actors.filter((o) => o.team === a.team).indexOf(a);
-        if (relay.state === 'dropped' && !(g.player.alive && g.player.team === a.team && g.player.pos.distanceTo(relay.pos) < 6)) {
-          const near = g.actors.filter((o) => o.alive && o.team === a.team && !o.isPlayer).sort((x, y) => x.pos.distanceTo(relay.pos) - y.pos.distanceTo(relay.pos))[0];
+        if (relay.state === 'dropped' && !g.actors.some((o) => o.human && o.alive && o.team === a.team && o.pos.distanceTo(relay.pos) < 6)) {
+          const near = g.actors.filter((o) => o.alive && o.team === a.team && !o.human).sort((x, y) => x.pos.distanceTo(relay.pos) - y.pos.distanceTo(relay.pos))[0];
           if (near === a) { this.go(relay.pos, .6); return null; }
         }
         if (!plan.execute) { // gather outside the site first
@@ -96,7 +96,7 @@
       if (attack && plan.execute && g.relay.state !== 'planted') {
         const s = M.sites[plan.site], d = Math.hypot(a.pos.x - s.center[0], a.pos.z - s.center[1]);
         if (d < 34 && use('survey')) return;
-        if (d < 30) { const sm = SD.pick(s.smokes); const k = has('smokePlace'); if (k) { a.charges[k]--; SD.abilities.addSmoke(v3(sm[0], .2, sm[1]), 4, 14, 0x8c82c9); return; } }
+        if (d < 30) { const sm = SD.pick(s.smokes); const k = has('smokePlace'); if (k) { a.charges[k]--; SD.abilities.addSmoke(v3(sm[0], .2, sm[1]), 4, 14, 0x8c82c9); SD.net.all({ t: 'smoke', x: sm[0], z: sm[1] }); return; } }
         if (d < 20) { const c = { x: s.center[0], y: 2, z: s.center[1] }; if (Math.random() < .6 && use(SD.pick(['flash', 'recon', 'smokeThrow']), c)) return; }
       }
       if (!attack && this.crouchHold && has('trap')) { a.pitch = -.7; use('trap'); }

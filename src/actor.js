@@ -5,7 +5,8 @@
 
   class Actor {
     constructor(game, name, team, agent, isPlayer) {
-      Object.assign(this, { game, name, team, agent, isPlayer, credits: R.startCredits, kills: 0, deaths: 0, assists: 0, ult: 0 });
+      // isPlayer: the person at this computer. human: any person, local or remote. Everyone else has a brain.
+      Object.assign(this, { game, name, team, agent, isPlayer, human: isPlayer, q: [], credits: R.startCredits, kills: 0, deaths: 0, assists: 0, ult: 0 });
       this.pos = v3(); this.vel = v3(); this.yaw = 0; this.pitch = 0;
       this.charges = { C: 0, Q: 0, E: 0 };
       this.model = SD.fx.operator(agent, team === 1); game.scene.add(this.model.root);
@@ -17,6 +18,7 @@
     eye(out = v3()) { return out.set(this.pos.x, this.pos.y + 1.62 - this.crouch * .47, this.pos.z); }
     aim(out = v3()) { const c = Math.cos(this.pitch); return out.set(-Math.sin(this.yaw) * c, Math.sin(this.pitch), -Math.cos(this.yaw) * c); }
     resetGear() { this.primary = null; this.secondary = 'stub'; this.shield = 0; this.ammo = {}; this.fill('stub'); this.current = 'stub'; this.charges = { C: 0, Q: 0, E: 0 }; }
+    setAgent(agent) { this.game.scene.remove(this.model.root); this.agent = agent; this.model = SD.fx.operator(agent, this.team === 1); this.game.scene.add(this.model.root); this.gear = null; this.resetGear(); }
     fill(id) { if (W[id].res !== undefined) this.ammo[id] = { mag: W[id].mag, res: W[id].res }; }
     give(id) { this[W[id].slot] = id; this.fill(id); this.current = null; this.equip(id, true); }
 
@@ -96,10 +98,10 @@
       if (this.reloadEnd) { if (w.pellets && a.mag) this.reloadEnd = 0; else return false; }
       if (a.mag <= 0) { if (fresh && this.isPlayer) SD.audio.play('empty'); this.reload(); return false; }
       a.mag--; this.nextShot = now + 1 / (w.rate * (now < this.overUntil ? 1.25 : 1)); 
-      const spread = this.spread() * DEG, eye = this.eye(), mult = this.isPlayer ? 1 : .35;
+      const spread = this.spread() * DEG, eye = this.eye(), mult = this.human ? 1 : .35;
       // The view is kicked by recoil, and bullets always go where the kicked view points.
       const py = this.pitch + this.kickP * mult, yy = this.yaw + this.kickY * mult;
-      const muzzle = this.muzzle();
+      const muzzle = this.muzzle(); this.ends = [];
       for (let i = 0; i < (w.pellets || 1); i++) {
         const r = Math.sqrt(Math.random()) * spread, t = Math.random() * 7, p = py + Math.sin(t) * r, y = yy + Math.cos(t) * r, c = Math.cos(p);
         this.bullet(eye.clone(), v3(-Math.sin(y) * c, Math.sin(p), -Math.cos(y) * c), w, muzzle);
@@ -121,15 +123,15 @@
         const wall = M.ray(start, d, left); let best = null, dist = wall ? wall.t : left;
         for (const a of this.game.actors) { if (!a.alive || seen.has(a) || a.team === this.team) continue; const h = a.hitTest(start, d, dist); if (h) { best = { a, ...h }; dist = h.t; } }
         const p = start.clone().addScaledVector(d, dist);
-        if (n === 0) SD.fx.tracer(muzzle, p, this.team === 1);
+        if (n === 0) { SD.fx.tracer(muzzle, p, this.team === 1); this.ends.push(p); }
         if (best) {
           const far = p.distanceTo(o) > w.fall[0] ? w.fall[1] : 1;
           SD.fx.sparks(p, best.zone === 0 ? 0xfff0b0 : 0xff7a50, best.zone === 0 ? 12 : 5);
-          best.a.damage(w.dmg[best.zone] * far * power, this, this.current, best.zone === 0, pierced); return;
+          this.strike(best.a, w.dmg[best.zone] * far * power, best.zone === 0, pierced); return;
         }
         if (!wall) return;
         SD.fx.impact(p, wall.normal);
-        if (wall.box.hp) { this.game.hurtWall(wall.box, w.dmg[1] * power); return; }
+        if (wall.box.hp) { if (this.game.client) SD.net.send({ t: 'wall', c: wall.box.id, n: w.dmg[1] * power }); else this.game.hurtWall(wall.box, w.dmg[1] * power); return; }
         if (!wall.box.pen || !w.pen || wall.exit - wall.t > 2.2 || pierced) return;
         pierced = true; power = .55; left -= wall.exit + .02; start = start.clone().addScaledVector(d, wall.exit + .02);
       }
@@ -144,16 +146,22 @@
       if (body && (!legs || body.t <= legs.t)) return { t: body.t, zone: 1 };
       return legs ? { t: legs.t, zone: 2 } : null;
     }
+    // Direct weapon hits. A joined player judges their own shots and reports them to the host.
+    strike(a, n, head, wall) {
+      const g = this.game; if (!g.client) { a.damage(n, this, this.current, head, wall); return; }
+      if (this !== g.player || g.phase === 'buy' || g.phase === 'over') return;
+      g.ui.hit(head, false); SD.net.send({ t: 'hit', a: a.id, n: Math.round(n), w: this.current, hd: !!head, wl: !!wall });
+    }
     stab() {
-      this.nextShot = this.game.now + .62; SD.audio.shot(this.weapon, this === this.game.viewed ? null : this.pos); this.game.onShot?.(this);
+      this.ends = []; this.nextShot = this.game.now + .62; SD.audio.shot(this.weapon, this === this.game.viewed ? null : this.pos); this.game.onShot?.(this);
       const e = this.eye(), d = this.aim();
-      for (const a of this.enemyTeam) if (a.alive) { const h = a.hitTest(e, d, 2.1); if (h && !M.ray(e, d, h.t)) { const back = -Math.sin(a.yaw) * d.x - Math.cos(a.yaw) * d.z > .5; a.damage(back ? 150 : 50, this, 'blade', false); break; } }
+      for (const a of this.enemyTeam) if (a.alive) { const h = a.hitTest(e, d, 2.1); if (h && !M.ray(e, d, h.t)) { const back = -Math.sin(a.yaw) * d.x - Math.cos(a.yaw) * d.z > .5; this.strike(a, back ? 150 : 50, false, false); break; } }
       return true;
     }
     damage(n, by, how, head, wall) {
-      const g = this.game; if (!this.alive || g.phase === 'buy' || g.phase === 'over') return;
+      const g = this.game; if (g.client || !this.alive || g.phase === 'buy' || g.phase === 'over') return;
       n = Math.round(n); const soak = Math.min(this.shield, Math.ceil(n * .66)); this.shield -= soak; this.hp -= n - soak; this.healLeft = 0;
-      if (by) this.hitBy[by.name] = (this.hitBy[by.name] || 0) + n;
+      if (by) this.hitBy[by.id] = (this.hitBy[by.id] || 0) + n;
       this.brain?.hurt(by); g.onDamage?.(this, by, n, head);
       if (this.hp <= 0) this.die(by, how, head, wall);
     }
@@ -163,7 +171,7 @@
         by.kills++; by.ult++; by.credits = Math.min(R.maxCredits, by.credits + R.killCredits);
         if (g.now < by.overUntil && by.ammo[by.current]) { by.ammo[by.current].mag = by.weapon.mag; by.reloadEnd = 0; }
       }
-      for (const a of g.actors) if (a !== by && a.team !== this.team && this.hitBy[a.name] >= 30) a.assists++;
+      for (const a of g.actors) if (a !== by && a.team !== this.team && this.hitBy[a.id] >= 30) a.assists++;
       const best = this.primary || (this.secondary !== 'stub' && this.secondary); if (best) g.dropWeapon(best, this.pos, this.ammo[best]);
       g.onKill(this, by, how, head, wall);
     }
@@ -173,7 +181,7 @@
       const now = this.game.now;
       if (this.reloadEnd && now >= this.reloadEnd) { const a = this.ammo[this.current], n = Math.min(this.weapon.mag - a.mag, a.res); a.mag += n; a.res -= n; this.reloadEnd = 0; }
       if (now - this.lastShot > .13) { const k = Math.exp(-9 * dt); this.kickP *= k; this.kickY *= k; this.spray = Math.max(0, this.spray - dt * 22); }
-      if (this.healLeft > 0) { const n = Math.min(this.healLeft, 20 * dt, 100 - this.hp); this.hp += n; this.healLeft = this.hp >= 100 ? 0 : this.healLeft - n; }
+      if (this.healLeft > 0 && !this.game.client) { const n = Math.min(this.healLeft, 20 * dt, 100 - this.hp); this.hp += n; this.healLeft = this.hp >= 100 ? 0 : this.healLeft - n; }
       this.ult = Math.min(this.ult, SD.AGENTS[this.agent].abilities.X.points);
     }
     pose(dt) {

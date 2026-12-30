@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101414" />
+    <title>SUNDOWN // Protocol</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main id="game">
+      <div id="scene"></div>
+      <div class="vignette"></div>
+
+      <header class="topbar">
+        <div class="brand"><span class="brand-mark">S</span><span>SUNDOWN <i>//</i> PROTOCOL</span></div>
+        <div class="round-info">
+          <span id="round-label">ROUND 01</span>
+          <strong id="phase-label">INSERTION</strong>
+        </div>
+        <div class="match-score"><span id="team-score">0</span><b>:</b><span id="enemy-score">0</span></div>
+      </header>
+
+      <section class="objective">
+        <div class="objective-label"><span class="pulse"></span> FIELD DIRECTIVE</div>
+        <div id="objective-text">Secure the relay site</div>
+      </section>
+
+      <div id="center-message" class="center-message">
+        <div class="message-kicker">TACTICAL SIMULATION // 01</div>
+        <h1>THE LINE<br /><span>IS YOURS.</span></h1>
+        <p>Push into the foundry. Secure the relay. Hold the site.</p>
+        <button id="start-button">DEPLOY <span>↗</span></button>
+        <div class="controls-hint">W A S D <i>MOVE</i><b>·</b> MOUSE <i>AIM</i><b>·</b> CLICK <i>FIRE</i><b>·</b> E <i>INTERACT</i></div>
+      </div>
+
+      <div id="pause-message" class="pause-message hidden">
+        <div class="message-kicker">SIGNAL INTERRUPTED</div>
+        <h2>PAUSED</h2>
+        <p>Click to reacquire the field.</p>
+        <button id="resume-button">RESUME <span>↗</span></button>
+      </div>
+
+      <div id="result-message" class="result-message hidden">
+        <div class="message-kicker">ROUND COMPLETE</div>
+        <h2 id="result-title">SITE SECURED</h2>
+        <p id="result-copy">The relay is transmitting.</p>
+        <button id="next-button">NEXT ROUND <span>↗</span></button>
+      </div>
+
+      <div class="crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
+
+      <div class="hud">
+        <div class="vitals">
+          <div class="vital-symbol">+</div>
+          <div><small>VITALS</small><strong id="health-value">100</strong></div>
+          <div class="health-track"><span id="health-bar"></span></div>
+          <div class="armor-symbol">◇</div>
+          <div><small>PLATE</small><strong id="armor-value">50</strong></div>
+        </div>
+        <div class="ammo">
+          <span id="weapon-name">KX-9 / CARBINE</span>
+          <strong><span id="ammo-value">24</span><i>/</i><small id="reserve-value">96</small></strong>
+        </div>
+      </div>
+
+      <div class="site-indicator">
+        <span class="site-ring"></span>
+        <div><small>RELAY SITE</small><strong>DELTA // 04</strong></div>
+      </div>
+      <div id="interaction-hint" class="interaction-hint hidden">[ E ] <span>ARM RELAY</span></div>
+      <div id="kill-feed" class="kill-feed"></div>
+      <div class="map-label">ASHFALL FOUNDRY <span>·</span> SECTOR 07</div>
+      <div class="bottom-tip">R RELOAD <span>·</span> ESC RELEASE CURSOR</div>
+    </main>
+    <script type="module" src="./src/game.js"></script>
+  </body>
+</html>
