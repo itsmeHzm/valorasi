@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#101414" />
+  <title>SUNDOWN // Protocol</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+<main id="game">
+  <div id="scene"></div>
+  <div id="flash"></div><div id="hurt"></div><div id="scope" class="hidden"></div>
+
+  <div id="hud" class="hidden">
+    <header class="top"><div id="allies" class="squad"></div><strong id="score0">0</strong><div class="clock"><small id="round-label"></small><b id="timer">0:00</b><small id="phase"></small></div><strong id="score1">0</strong><div id="enemies" class="squad"></div></header>
+    <div class="mapbox"><canvas id="minimap" width="368" height="320"></canvas><span id="callout"></span></div>
+    <div id="feed"></div>
+    <div id="cross"><i></i><i></i><i></i><i></i><b></b></div><div id="hitmark">×</div>
+    <div id="banner"><h2></h2><p></p></div>
+    <div id="note"></div><div id="hint"></div>
+    <div id="work"><span></span><i><b></b></i></div>
+    <div id="spectate" class="hidden"></div>
+    <footer><div class="vitals"><div><small>PLATE</small><b id="shield">0</b></div><div class="hp"><small>VITALS</small><strong id="health">100</strong><i><b id="hpbar"></b></i></div></div>
+      <div id="kit"></div>
+      <div class="ammo"><small id="gun"></small><strong><span id="mag">0</span><i id="res">0</i></strong><small id="credits"></small></div></footer>
+  </div>
+
+  <section id="shop" class="panel hidden"></section>
+  <section id="board" class="panel hidden"></section>
+  <section id="menu" class="screen"></section>
+  <section id="pause" class="screen hidden"></section>
+  <section id="over" class="screen hidden"></section>
+</main>
+<script src="./vendor/three.min.js"></script>
+<script src="./src/config.js"></script>
+<script src="./src/audio.js"></script>
+<script src="./src/map.js"></script>
+<script src="./src/fx.js"></script>
+<script src="./src/actor.js"></script>
+<script src="./src/abilities.js"></script>
+<script src="./src/bots.js"></script>
+<script src="./src/game.js"></script>
+<script src="./src/ui.js"></script>
+</body>
+</html>
